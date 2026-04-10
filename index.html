@@ -13,11 +13,32 @@
         .meals { display:flex; justify-content:space-around; flex-wrap:wrap; gap:15px; margin:20px 0; }
         .meal-slot { width:220px; height:220px; border:4px dashed #00b8a9; border-radius:15px; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#f8fff7; }
         .meal-slot.dragover { background:#c8f7e8; border-style:solid; }
-        .food { display:inline-block; width:80px; height:80px; margin:8px; background:#fff; border-radius:12px; box-shadow:0 4px 8px rgba(0,0,0,0.1); cursor:grab; text-align:center; line-height:80px; font-size:40px; }
+        
+        /* FIXED: clean single-layer food cards */
+        .food { 
+            display: inline-flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            width: 90px; 
+            height: 110px; 
+            margin: 8px; 
+            background:#fff; 
+            border-radius:12px; 
+            box-shadow:0 4px 8px rgba(0,0,0,0.1); 
+            cursor:grab; 
+            text-align:center; 
+            font-size:40px; 
+            padding:5px; 
+            box-sizing:border-box;
+        }
+        .food small { font-size:0.75em; margin-top:4px; display:block; }
+
         .results { display:none; padding:20px; background:#f0fff0; }
         .meter { height:30px; background:#ddd; border-radius:15px; overflow:hidden; margin:15px 0; }
         .fill { height:100%; background:linear-gradient(90deg, #00b8a9, #00d4c0); transition:width 1.5s ease; }
         button { background:#00b8a9; color:white; border:none; padding:15px 30px; font-size:1.3em; border-radius:50px; cursor:pointer; margin:10px; }
+        .dentist-btn.selected { background:#00d4c0; box-shadow:0 0 0 4px #fff, 0 0 0 6px #00b8a9; }
         .disclaimer { font-size:0.9em; color:#666; margin-top:20px; }
     </style>
 </head>
@@ -36,18 +57,9 @@
     <div id="game-screen" class="game" style="display:none;">
         <h2>Feed the patient for the day</h2>
         <div class="meals">
-            <div>
-                <h3>Breakfast</h3>
-                <div id="breakfast" class="meal-slot" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
-            </div>
-            <div>
-                <h3>Lunch</h3>
-                <div id="lunch" class="meal-slot" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
-            </div>
-            <div>
-                <h3>Dinner</h3>
-                <div id="dinner" class="meal-slot" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
-            </div>
+            <div><h3>Breakfast</h3><div id="breakfast" class="meal-slot" ondrop="drop(event)" ondragover="allowDrop(event)"></div></div>
+            <div><h3>Lunch</h3><div id="lunch" class="meal-slot" ondrop="drop(event)" ondragover="allowDrop(event)"></div></div>
+            <div><h3>Dinner</h3><div id="dinner" class="meal-slot" ondrop="drop(event)" ondragover="allowDrop(event)"></div></div>
         </div>
 
         <h2 style="margin-top:30px;">Foods (drag one to each meal)</h2>
@@ -57,12 +69,7 @@
         <div id="brush-options"></div>
 
         <h2 style="margin-top:30px;">How many times do you visit the dentist per year?</h2>
-        <div style="display:flex;justify-content:center;gap:15px;flex-wrap:wrap;">
-            <button onclick="setVisits(0)">0 times</button>
-            <button onclick="setVisits(1)">1 time</button>
-            <button onclick="setVisits(2)" style="background:#00d4c0;">2 times ✅</button>
-            <button onclick="setVisits(3)">3 times</button>
-        </div>
+        <div id="dentist-buttons" style="display:flex;justify-content:center;gap:15px;flex-wrap:wrap;"></div>
 
         <button onclick="calculateResults()" style="margin-top:30px;">See My Diagnosis!</button>
     </div>
@@ -101,12 +108,15 @@
         document.getElementById('game-screen').style.display = 'block';
         renderFoodBank();
         renderBrushToggles();
+        renderDentistButtons();
     }
 
     function renderFoodBank() {
         const bank = document.getElementById('food-bank');
         bank.innerHTML = foods.map(food => 
-            `<div class="food" draggable="true" ondragstart="drag(event)" data-points="${food.points}">${food.emoji}<br><small>${food.name}</small></div>`
+            `<div class="food" draggable="true" ondragstart="drag(event)" data-points="${food.points}">
+                ${food.emoji}<br><small>${food.name}</small>
+            </div>`
         ).join('');
     }
 
@@ -121,8 +131,28 @@
         `).join('');
     }
 
+    function renderDentistButtons() {
+        const container = document.getElementById('dentist-buttons');
+        const options = [0,1,2,3];
+        container.innerHTML = options.map(n => {
+            const label = n === 0 ? '0 times' : `${n} time${n===1?'':'s'}`;
+            return `<button onclick="setVisits(${n}); renderDentistButtons();" class="dentist-btn" data-visits="${n}">${label}</button>`;
+        }).join('');
+        
+        // highlight the current selection
+        const buttons = container.querySelectorAll('.dentist-btn');
+        buttons.forEach(btn => {
+            if (parseInt(btn.dataset.visits) === dentistVisits) {
+                btn.classList.add('selected');
+            } else {
+                btn.classList.remove('selected');
+            }
+        });
+    }
+
     function allowDrop(ev) { ev.preventDefault(); ev.target.classList.add('dragover'); }
     function drag(ev) { ev.dataTransfer.setData("text", ev.target.outerHTML); }
+
     function drop(ev) {
         ev.preventDefault();
         ev.target.classList.remove('dragover');
@@ -131,23 +161,23 @@
         temp.innerHTML = data;
         const foodDiv = temp.firstChild;
         
-        // clear old food if any
         if (ev.target.children.length > 0) ev.target.innerHTML = '';
         ev.target.appendChild(foodDiv);
         
-        // record which meal
         const meal = ev.target.id;
         chosen[meal] = parseInt(foodDiv.dataset.points);
     }
 
-    function setVisits(n) { dentistVisits = n; }
+    function setVisits(n) {
+        dentistVisits = n;
+    }
 
     function calculateResults() {
         document.getElementById('game-screen').style.display = 'none';
         const results = document.getElementById('results-screen');
         results.style.display = 'block';
 
-        let plaque = Object.values(chosen).reduce((a,b)=>a+(b||15),0); // default if no food dragged
+        let plaque = Object.values(chosen).reduce((a,b)=>a+(b||15),0);
         let brushReduction = Object.values(brushed).filter(Boolean).length * 12;
         let dentistReduction = dentistVisits * 18;
 
@@ -157,23 +187,16 @@
         document.getElementById('health-text').innerHTML = `<strong>Tooth Health: ${Math.round(finalScore)}%</strong>`;
 
         let msg = "";
-        if (finalScore > 80) {
-            msg = "Great job! Low infection risk. Keep those 2–3 dentist visits and your smile stays strong!";
-        } else if (finalScore > 60) {
-            msg = "Pretty good, but plaque is still building. 2–3 dentist visits per year make a HUGE difference — even perfect brushing can’t remove all tartar.";
-        } else if (finalScore > 40) {
-            msg = "Uh-oh… infection risk rising! Daily brushing helps, but without regular cleanings you’re on track for cavities and gum problems.";
-        } else {
-            msg = "High infection risk. Skipping dentist visits lets hidden plaque turn into tartar → possible tooth loss later. 2–3 visits a year changes everything!";
-        }
-        document.getElementById('diagnosis').innerHTML = msg;
+        if (finalScore > 80) msg = "Great job! Low infection risk. Keep those 2–3 dentist visits and your smile stays strong!";
+        else if (finalScore > 60) msg = "Pretty good, but plaque is still building. 2–3 dentist visits per year make a HUGE difference — even perfect brushing can’t remove all tartar.";
+        else if (finalScore > 40) msg = "Uh-oh… infection risk rising! Daily brushing helps, but without regular cleanings you’re on track for cavities and gum problems.";
+        else msg = "High infection risk. Skipping dentist visits lets hidden plaque turn into tartar → possible tooth loss later. 2–3 visits a year changes everything!";
 
+        document.getElementById('diagnosis').innerHTML = msg;
         document.getElementById('result-title').textContent = dentistVisits >= 2 ? "🏆 Smile Saved!" : "😬 Warning: Teeth in Danger!";
     }
 
-    function restart() {
-        location.reload();
-    }
+    function restart() { location.reload(); }
 
     function shareScore() {
         const text = "I just played Tooth Defender at Your Neighborhood Dentist! My tooth health score: " + document.getElementById('health-text').innerText + " 🎉 Link: " + window.location.href;
